@@ -1,0 +1,21 @@
+{
+  "name": "opencode-core-slim",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Slim opencode bundle with SQLite plan store, caveman skill, and slim agents. DB auto-inits on plugin load.",
+  "scripts": {
+    "db:recover": "bun scripts/init_db.ts",
+    "init:db": "bun scripts/init_db.ts",
+    "typecheck": "tsc --noEmit",
+    "migrate:db": "bun scripts/migrate_db_path.ts"
+  },
+  "dependencies": {
+    "@opencode-ai/plugin": "^1.17.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

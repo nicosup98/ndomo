@@ -1,0 +1,8 @@
+{
+  "agents": {
+    "architect": { "model": "minimax/MiniMax-M3", "variant": "high", "temperature": 0.2 },
+    "builder":   { "model": "xiaomi-token-plan-sgp/mimo-v2.5-pro", "variant": "high", "temperature": 0.1 },
+    "scout":     { "model": "xiaomi-token-plan-sgp/mimo-v2.5", "temperature": 0.1 },
+    "build":     { "model": "xiaomi-token-plan-sgp/mimo-v2.5-pro", "temperature": 0.1 }
+  }
+}
