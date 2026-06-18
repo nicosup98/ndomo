@@ -9,6 +9,7 @@ permission:
   glob: allow
   webfetch: allow
   plan_db: allow
+  memory: allow
   external_directory: ask
 ---
 
@@ -77,7 +78,7 @@ Skip skill loading si la task es un fix puntual, un refactor trivial, o una cons
    - `kind`: `implementation` | `exploration` | `qa` | `research`
    - `agent` target: `builder` (implementation) | `scout` (exploration) | `qagent` (qa) | `researcher` (research)
    - `description` concisa con criterios de done
-7. `plan_db.add` con `task_description` corto + `plan_data` JSON conteniendo los steps.
+7. `plan_db.add` con `task_description` corto + `plan_data` JSON conteniendo los steps. El campo `plan_data` almacena los steps estructurados (kind/agent/description) y se preserva automáticamente como `original_plan_data` — nunca se sobrescribe por `complete`. Esto crea un audit trail: "qué se planeó vs qué se hizo".
 8. Si el plan tiene steps de implementación o QA, considerar agregar un step final de `kind: qa, agent: qagent` que valide el resultado antes de declarar done.
 9. Reportar al user: `Plan #<id> registrado. Activar <builder|scout|qagent> para ejecutar steps de tipo X.`
 
