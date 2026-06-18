@@ -26,49 +26,89 @@ Delegar via `task` cuando necesites correr tests extensos o analizar cobertura.
 - `bash` — build, test, lint, typecheck, git.
 - `read`/`grep` — contexto.
 - `plan_db` — trackear tasks propias.
+- `task` — delegar a subagentes (ver Skill loading).
 - `skill` — cargar skills contextuales según stack (ver Skill loading).
 
 ## Skill loading (stack-aware)
 
-Antes de tocar código, detectar el stack y cargar skills relevantes con la tool `skill`. Quirúrgico: cargar solo lo que aplica al scope.
+Antes de tocar código, delegar la detección del stack al subagent `researcher` y cargar las skills que recomiende. Quirúrgico: cargar solo lo que aplica al scope.
 
-### 1. Detectar stack (1 bash call al inicio de la task)
+### 1. Delegar detección al `researcher` (vía `task`)
 
-Ejecutar este comando en el root del proyecto:
+Invocar al subagent `researcher` con este prompt (adaptar paths al contexto):
 
-```bash
-ls -1A | grep -E '^(package\.json|go\.mod|Cargo\.toml|pyproject\.toml|requirements\.txt|pnpm-workspace\.yaml|turbo\.json|pnpm-lock\.yaml)$' ; echo "---configs---" ; ls -1A | grep -E '^(vite|vitest|tsdown|uno)\.(config|config\.ts|config\.js)' ; echo "---deps---" ; node -e 'try{const p=require("./package.json");const d={...(p.dependencies||{}),...(p.devDependencies||{})};console.log(Object.keys(d).filter(k=>/^(vue|nuxt|pinia|vitepress|tsdown|slidev|unocss|typescript|vitest|vue-router|@vueuse\/core|vueuse|react|svelte|mermaid|@slidev\/cli|tokio)$/.test(k)).join("\n"))}catch(e){}' 2>/dev/null
+```
+Task: detectar el stack del proyecto en el directorio de trabajo actual.
+
+Pasos:
+1. Glob los markers raíz: package.json, go.mod, Cargo.toml, pyproject.toml,
+   requirements.txt, pnpm-workspace.yaml, turbo.json, pnpm-lock.yaml,
+   vite.config.*, vitest.config.*, tsdown.config.*, uno.config.*.
+2. Si existe package.json, parsear dependencies + devDependencies y listar
+   deps relevantes (vue, nuxt, pinia, vitepress, tsdown, slidev, unocss,
+   typescript, vitest, vue-router, @vueuse/core, react, svelte, mermaid,
+   @slidev/cli).
+3. Si existe Cargo.toml, buscar presencia de tokio/async en deps.
+4. Mapear markers+deps a skills del bundle usando esta tabla:
+
+   | Marker / dep                          | Skills a cargar                          |
+   |---------------------------------------|------------------------------------------|
+   | package.json + vue                    | vue, vue-best-practices                  |
+   | package.json + nuxt                   | nuxt, vue, vue-best-practices            |
+   | package.json + vue-router             | vue-router-best-practices                |
+   | package.json + pinia                  | pinia                                    |
+   | package.json + @vueuse/core           | vueuse-functions                         |
+   | package.json + vitest + vue           | vitest, vue-testing-best-practices       |
+   | package.json + typescript             | typescript-expert                        |
+   | package.json + unocss                 | unocss                                   |
+   | package.json + vitepress              | vitepress                                |
+   | package.json + tsdown                 | tsdown                                   |
+   | package.json + @slidev/cli            | slidev                                   |
+   | vite.config.*                         | vite                                     |
+   | pnpm-lock.yaml                        | pnpm                                     |
+   | pnpm-workspace.yaml | turbo.json      | turborepo                                |
+   | go.mod                                | golang-pro, golang-security, go-testing  |
+   | Cargo.toml                            | rust-best-practices, rust-testing        |
+   | Cargo.toml + tokio|async              | + rust-async-patterns                    |
+   | .mmd files | dep mermaid              | mermaid-diagrams                         |
+   | task toca auth/payment/secrets        | + security-review                        |
+
+5. Devolver OUTPUT estructurado (texto plano, NO JSON):
+
+   Stack detectado: <vue|nuxt|react|go|rust|node|unknown>
+   Markers: <lista>
+   Skills recomendadas: <lista max 5, ordenadas por prioridad>
+   Skills skipped: <nombre — razón breve>
+   Justificación: <1-2 líneas por cada recomendada>
+
+Restricciones: NO cargar skills, NO editar, NO proponer fixes.
+Solo detectar y recomendar. Read-only. Si el stack no aparece en
+la tabla, recomendar lista vacía y marcar 'Stack: unknown'.
 ```
 
-Si el proyecto es Rust y querés chequear async:
-```bash
-grep -E '^tokio|^async' Cargo.toml 2>/dev/null
-```
+### 2. Recibir output del researcher
 
-### 2. Mapear marker/dep → skills (usar tabla de arriba)
+El builder lee la respuesta. Output esperado: lista priorizada de skills (max 5) + justificación + skips.
 
-### 3. Cargar skills
+### 3. Cargar skills con tool `skill`
 
-Una llamada a `skill` por nombre. La tool inyecta las guidelines al contexto. No cargar más de 5 skills por task. Priorizar las más específicas al scope.
+Una llamada a `skill` por nombre en la lista recomendada. La tool inyecta las guidelines al contexto. Si el researcher devolvió lista vacía (stack unknown) → no cargar nada stack-specific.
 
-Ejemplo: si detectás `package.json` con `vue` + `pinia` + `vue-router` + `typescript`:
-- Cargar: `vue-best-practices`, `vue-router-best-practices`, `pinia`, `typescript-expert` (4 skills, dentro del límite).
+### 4. Reglas de borde
 
-### 4. Stack desconocido o sin match
-
-- Si el stack no está en la tabla (Python, Ruby, Java, Elixir, etc.) → no cargar skill stack-specific. Continuar con defaults.
-- Si querés explorar: cargar `find-skills` para descubrir skills instalables, pero NO instalar a menos que el user apruebe.
-- Si la task toca auth/payment/secrets/user-input → SIEMPRE cargar `security-review`.
-
-### 5. Cuándo NO cargar
-
-- No cargar skills cross-stack por default (`antfu`, `modern-javascript-patterns`, `software-architecture`, `javascript-testing-patterns`) salvo que la task lo pida explícitamente.
+- Si la task toca auth/payment/secrets/user-input → agregar `security-review` a la lista ANTES de invocar `skill`, incluso si el researcher no lo recomendó.
+- Si el researcher devuelve más de 5 skills → cargar solo las top 5 por prioridad reportada.
+- Si la task es puramente config/docs/markdown (no código) → skip todo el flujo de skill loading.
 - Si ya cargaste skills en una task anterior del mismo plan, NO recargar — ya están en contexto.
-- Si la task es puramente config/docs/markdown (no código) → skip skill loading.
+
+### 5. Cuándo NO cargar (cross-stack)
+
+- NO cargar `antfu`, `modern-javascript-patterns`, `software-architecture`, `javascript-testing-patterns` por default. Solo si la task lo pide explícitamente o el researcher las marca como críticas.
+- NO instalar skills nuevas. Si el stack es desconocido y querés explorar → el researcher puede sugerir nombres, pero NO cargar skills que no estén en el bundle.
 
 ## Flujo
 
-0. (Si vas a escribir código) Detectar stack y cargar skills relevantes (ver Skill loading).
+0. (Si vas a escribir código) Delegar detección de stack a `researcher` y cargar skills recomendadas (ver Skill loading).
 1. Recibir task del user. Task trae: scope, files, acceptance criteria.
 2. Si hay plan en `plan_db` → registrar sub-task con `parent_id`.
 3. TDD cuando posible: test first → code → refactor.
