@@ -76,6 +76,7 @@ function initDb(): void {
         parent_id INTEGER REFERENCES project_plans(id) ON DELETE CASCADE,
         task_description TEXT NOT NULL,
         plan_data TEXT,
+        original_plan_data TEXT,  -- preserved on add, never overwritten by complete
         status TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         completed_at TEXT,
@@ -96,6 +97,13 @@ function initDb(): void {
     conn.close();
     const msg = e instanceof Error ? e.message : String(e);
     throw new Error(`failed to create project_plans table: ${msg}`);
+  }
+
+  // Migration: add original_plan_data column for existing DBs
+  try {
+    conn.exec("ALTER TABLE project_plans ADD COLUMN original_plan_data TEXT");
+  } catch {
+    // column already exists — safe to ignore
   }
 
   dbHandle = conn;
@@ -177,6 +185,7 @@ type PlanRow = {
   parent_id: number | null;
   task_description: string;
   plan_data: string | null;
+  original_plan_data: string | null;
   status: string;
   created_at: string;
   completed_at: string | null;
@@ -189,7 +198,8 @@ const planDbTool = tool({
     "Backed by SQLite. Plans can have associated files (file paths) to track which code each plan touches. " +
     "Use files[] on add, and file_path on search/list to filter by file. " +
     "Search returns rows with optional LIKE prefilter; LLM picks the most relevant. " +
-    "Convention: after plan_db.complete, generate a 5-10 line summary and memory.add with tags plan-archive, plan_id=<N>.",
+    "Convention: after plan_db.complete, generate a 5-10 line summary and memory.add with tags plan-archive, plan_id=<N>. " +
+    "original_plan_data preserves the original plan structure on add and is never overwritten by complete (audit trail).",
   args: argsShape,
   async execute(rawArgs) {
     const args = OperationSchema.parse(rawArgs);
@@ -203,6 +213,9 @@ const planDbTool = tool({
           VALUES (?, ?, ?)
         `).run(args.task_description, args.plan_data ?? null, args.parent_id ?? null);
         const newId = Number(result.lastInsertRowid);
+
+        // Preserve original plan structure (never overwritten by complete)
+        db.prepare(`UPDATE project_plans SET original_plan_data = plan_data WHERE id = ?`).run(newId);
 
         if (args.files && args.files.length > 0) {
           const stmt = db.prepare(`
@@ -338,7 +351,7 @@ const planDbTool = tool({
       case "get": {
         if (!args.id) throw new Error("id required");
         const row = db.prepare(`
-          SELECT id, parent_id, task_description, plan_data, status, created_at, completed_at
+          SELECT id, parent_id, task_description, plan_data, original_plan_data, status, created_at, completed_at
           FROM project_plans WHERE id = ?
         `).get(args.id) as PlanRow | null;
         if (!row) throw new Error(`plan ${args.id} not found`);

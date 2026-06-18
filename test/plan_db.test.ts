@@ -17,6 +17,7 @@ function getTestDb(): Database {
       parent_id INTEGER REFERENCES project_plans(id) ON DELETE CASCADE,
       task_description TEXT NOT NULL,
       plan_data TEXT,
+      original_plan_data TEXT,
       status TEXT NOT NULL DEFAULT 'pending',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       completed_at TEXT,
@@ -34,11 +35,11 @@ function getTestDb(): Database {
 
 function seedTestData(db: Database): void {
   // Plan 1: pending (active work)
-  db.prepare(`INSERT INTO project_plans (id, task_description, status) VALUES (1, 'Test plan pending', 'pending')`).run();
+  db.prepare(`INSERT INTO project_plans (id, task_description, status, plan_data, original_plan_data) VALUES (1, 'Test plan pending', 'pending', '{"steps":[]}', '{"steps":[]}')`).run();
   // Plan 2: completed
   db.prepare(`INSERT INTO project_plans (id, task_description, status, completed_at) VALUES (2, 'Test plan completed', 'completed', datetime('now'))`).run();
   // Plan 3: completed with files
-  db.prepare(`INSERT INTO project_plans (id, task_description, status, completed_at) VALUES (3, 'Test plan with files', 'completed', datetime('now'))`).run();
+  db.prepare(`INSERT INTO project_plans (id, task_description, status, completed_at, plan_data, original_plan_data) VALUES (3, 'Test plan with files', 'completed', datetime('now'), '{"steps":[{"kind":"qa"}]}', '{"steps":[{"kind":"qa"}]}')`).run();
   db.prepare(`INSERT INTO plan_files (plan_id, file_path) VALUES (3, 'src/foo.ts')`).run();
   db.prepare(`INSERT INTO plan_files (plan_id, file_path) VALUES (3, 'src/bar.ts')`).run();
   // Plan 4: already archived
@@ -163,5 +164,52 @@ describe("plan_db archive operation", () => {
 
     const files = db.prepare("SELECT file_path FROM plan_files WHERE plan_id = ?").all(3);
     expect(files.length).toBe(2);
+  });
+});
+
+// ── original_plan_data tests ───────────────────────────────────────────
+
+describe("plan_db original_plan_data (audit trail)", () => {
+  let db: Database;
+
+  beforeEach(() => {
+    cleanTestDb();
+    db = getTestDb();
+  });
+
+  afterEach(() => {
+    db.close();
+    cleanTestDb();
+  });
+
+  test("add with plan_data sets original_plan_data to same value", () => {
+    const steps = '{"steps":[{"id":1,"kind":"implementation","agent":"builder"}]}';
+    db.prepare(`INSERT INTO project_plans (task_description, plan_data) VALUES (?, ?)`).run("Test plan", steps);
+    db.prepare(`UPDATE project_plans SET original_plan_data = plan_data WHERE id = last_insert_rowid()`).run();
+
+    const row = db.prepare("SELECT plan_data, original_plan_data FROM project_plans WHERE id = last_insert_rowid()").get() as { plan_data: string; original_plan_data: string };
+    expect(row.plan_data).toBe(steps);
+    expect(row.original_plan_data).toBe(steps);
+  });
+
+  test("complete overwrites plan_data but original_plan_data stays intact", () => {
+    const steps = '{"steps":[{"id":1,"kind":"qa"}]}';
+    db.prepare(`INSERT INTO project_plans (task_description, plan_data, original_plan_data) VALUES (?, ?, ?)`).run("Test", steps, steps);
+
+    const report = '{"outcome":"pass","commits":["abc123"]}';
+    db.prepare(`UPDATE project_plans SET plan_data = ?, status = 'completed', completed_at = datetime('now') WHERE id = last_insert_rowid()`).run(report);
+
+    const row = db.prepare("SELECT plan_data, original_plan_data FROM project_plans WHERE id = last_insert_rowid()").get() as { plan_data: string; original_plan_data: string };
+    expect(row.plan_data).toBe(report);
+    expect(row.original_plan_data).toBe(steps);
+  });
+
+  test("add with null plan_data → original_plan_data is null", () => {
+    db.prepare(`INSERT INTO project_plans (task_description, plan_data) VALUES (?, NULL)`).run("Test null");
+    db.prepare(`UPDATE project_plans SET original_plan_data = plan_data WHERE id = last_insert_rowid()`).run();
+
+    const row = db.prepare("SELECT plan_data, original_plan_data FROM project_plans WHERE id = last_insert_rowid()").get() as { plan_data: string | null; original_plan_data: string | null };
+    expect(row.plan_data).toBeNull();
+    expect(row.original_plan_data).toBeNull();
   });
 });
