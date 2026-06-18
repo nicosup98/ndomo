@@ -118,7 +118,7 @@ function getDb(): Database {
 
 // ── Tool schema ─────────────────────────────────────────────────────────
 const argsShape = {
-  operation: z.enum(["add", "search", "complete", "list", "get"]),
+  operation: z.enum(["add", "search", "complete", "list", "get", "delete", "archive"]),
   task_description: z.string().optional(),
   plan_data: z.string().optional(),
   parent_id: z.number().int().positive().optional(),
@@ -160,6 +160,15 @@ const OperationSchema = z.discriminatedUnion("operation", [
     operation: z.literal("get"),
     id: z.number().int().positive(),
   }),
+  z.object({
+    operation: z.literal("delete"),
+    id: z.number().int().positive(),
+    confirm: z.literal(true),
+  }),
+  z.object({
+    operation: z.literal("archive"),
+    id: z.number().int().positive(),
+  }),
 ]);
 
 type PlanRow = {
@@ -175,10 +184,11 @@ type PlanRow = {
 // ── Tool definition ─────────────────────────────────────────────────────
 const planDbTool = tool({
   description:
-    "Plan persistence: add, search (LLM-side ranking), list, get, complete. " +
+    "Plan persistence: add, search (LLM-side ranking), list, get, complete, delete, archive. " +
     "Backed by SQLite. Plans can have associated files (file paths) to track which code each plan touches. " +
     "Use files[] on add, and file_path on search/list to filter by file. " +
-    "Search returns rows with optional LIKE prefilter; LLM picks the most relevant.",
+    "Search returns rows with optional LIKE prefilter; LLM picks the most relevant. " +
+    "Convention: after plan_db.complete, generate a 5-10 line summary and memory.add with tags plan-archive, plan_id=<N>.",
   args: argsShape,
   async execute(rawArgs) {
     const args = OperationSchema.parse(rawArgs);
@@ -338,7 +348,35 @@ const planDbTool = tool({
 
         return JSON.stringify({ plan: { ...row, files } });
       }
+
+      case "delete": {
+        if (!args.id) throw new Error("id required");
+        // Safety: refuse on pending (active work)
+        const dPlan = db.prepare("SELECT id, status FROM project_plans WHERE id = ?").get(args.id) as { id: number; status: string } | null;
+        if (!dPlan) throw new Error(`plan ${args.id} not found`);
+        if (dPlan.status === "pending") throw new Error(`plan ${args.id} is pending (active work). Only completed/archived plans can be deleted.`);
+        const dResult = db.prepare("DELETE FROM project_plans WHERE id = ?").run(args.id);
+        if (dResult.changes === 0) throw new Error(`plan ${args.id} not found`);
+        return JSON.stringify({ id: args.id, status: "deleted" });
+      }
+
+      case "archive": {
+        if (!args.id) throw new Error("id required");
+        const aResult = db.prepare(`
+          UPDATE project_plans SET status = 'archived', completed_at = COALESCE(completed_at, datetime('now'))
+          WHERE id = ? AND status != 'archived'
+        `).run(args.id);
+        if (aResult.changes === 0) {
+          const aExists = db.prepare("SELECT id, status FROM project_plans WHERE id = ?").get(args.id) as { id: number; status: string } | null;
+          if (!aExists) throw new Error(`plan ${args.id} not found`);
+          throw new Error(`plan ${args.id} already archived`);
+        }
+        return JSON.stringify({ id: args.id, status: "archived" });
+      }
     }
+    // exhaustiveness guard — unreachable
+    const _exhaustive: never = args as never;
+    throw new Error(`Unknown operation: ${JSON.stringify(_exhaustive)}`);
   },
 });
 
