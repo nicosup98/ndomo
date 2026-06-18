@@ -128,6 +128,7 @@ const argsShape = {
   limit: z.number().int().positive().max(100).optional(),
   files: z.array(z.string()).optional(),
   file_path: z.string().optional(),
+  confirm: z.boolean().optional(),
 } satisfies ZodRawShape;
 
 const OperationSchema = z.discriminatedUnion("operation", [
@@ -163,7 +164,7 @@ const OperationSchema = z.discriminatedUnion("operation", [
   z.object({
     operation: z.literal("delete"),
     id: z.number().int().positive(),
-    confirm: z.literal(true),
+    confirm: z.boolean(),
   }),
   z.object({
     operation: z.literal("archive"),
@@ -351,6 +352,7 @@ const planDbTool = tool({
 
       case "delete": {
         if (!args.id) throw new Error("id required");
+        if (args.confirm !== true) throw new Error("confirm=true required to delete a plan");
         // Safety: refuse on pending (active work)
         const dPlan = db.prepare("SELECT id, status FROM project_plans WHERE id = ?").get(args.id) as { id: number; status: string } | null;
         if (!dPlan) throw new Error(`plan ${args.id} not found`);
