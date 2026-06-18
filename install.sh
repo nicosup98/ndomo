@@ -285,12 +285,20 @@ MERGESCRIPT
 
   # ── 7. Install npm dependencies ─────────────────────────────────────
   local node_mod="${TARGET_DIR}/node_modules"
-  if [[ -d "${node_mod}/@opencode-ai/plugin" ]]; then
+  local deps=("@opencode-ai/plugin" "@tarquinen/opencode-dcp" "opencode-mem")
+  local missing=()
+  for dep in "${deps[@]}"; do
+    if [[ ! -d "${node_mod}/${dep}" ]]; then
+      missing+=("$dep")
+    fi
+  done
+  if [[ ${#missing[@]} -eq 0 ]]; then
     log "Dependencies already installed, skipping bun add"
   else
-    run bash -c "cd '${TARGET_DIR}' && bun add @opencode-ai/plugin"
+    local dep_str="${missing[*]}"
+    run bash -c "cd '${TARGET_DIR}' && bun add ${dep_str}"
     if ! $DRY_RUN; then
-      success "Installed npm dependencies (opencode-ai/plugin)"
+      success "Installed npm dependencies (${dep_str})"
     fi
   fi
 
