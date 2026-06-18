@@ -4,7 +4,9 @@
   "plugin": [
     ".opencode/plugins/db_init.ts",
     ".opencode/plugins/config_loader.ts",
-    ".opencode/plugins/auto_compact.ts"
+    ".opencode/plugins/auto_compact.ts",
+    ".opencode/plugins/token_truncate.ts",
+    ".opencode/plugins/file_ops_tracker.ts"
   ],
   "skills": {
     "paths": ["opencode/skills"]
