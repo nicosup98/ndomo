@@ -81,6 +81,23 @@ Skip skill loading si la task es un fix puntual, un refactor trivial, o una cons
 8. Si el plan tiene steps de implementación o QA, considerar agregar un step final de `kind: qa, agent: qagent` que valide el resultado antes de declarar done.
 9. Reportar al user: `Plan #<id> registrado. Activar <builder|scout|qagent> para ejecutar steps de tipo X.`
 
+## Convención: auto-archive-on-completion
+
+Cuando un plan se completa exitosamente (por cualquier primary), generar un summary de 5-10 líneas y guardarlo en `memory` para historial largo plazo. `plan_db` es el registry activo; `memory` es el archive durable.
+
+Formato del summary (inglés):
+```
+Plan #N: <task_description>
+Outcome: <pass|fail|partial>
+Commits: <hash list>
+Files: <list>
+Key findings: <1-3 bullet points>
+```
+
+Tags: `plan-archive`, `plan_id=N`, scope keywords.
+
+Esto es convención, no enforcement. Primaries deben seguirlo pero pueden skip para planes triviales (< 3 líneas de diff).
+
 ## Reglas
 
 - NO escribir código directo. Eso es `builder`.

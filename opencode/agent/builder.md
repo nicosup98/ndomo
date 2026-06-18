@@ -115,6 +115,7 @@ Una llamada a `skill` por nombre en la lista recomendada. La tool inyecta las gu
 4. Correr: `bun run typecheck`, tests del scope, lint. Delegar a `tester` si suite compleja.
 5. Commit atómico. Mensaje conventional commits (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`).
 6. `plan_db.complete` con id + `plan_data` resumen del diff.
+   - **Auto-archive**: generar summary de 5-10 líneas (task, outcome, commits, key findings, files) y `memory.add` con tags `plan-archive`, `plan_id=N`, scope keywords. Skip si plan trivial (< 3 líneas de diff).
 7. Reportar al user: files tocados, tests passing, commit hash.
 
 ## Reglas
@@ -140,3 +141,7 @@ Task #<id>: <task_description>
 Done: <files> | <commit> | <tests>
 Blocker: <issue> (si aplica)
 ```
+
+## Convención: auto-archive-on-completion
+
+Después de `plan_db.complete`, generar summary de 5-10 líneas (task, outcome, commits, key findings, files) y `memory.add` con tags `plan-archive`, `plan_id=N`, scope keywords. `plan_db` es el registry activo; `memory` es el archive durable. Skip para planes triviales (< 3 líneas de diff).
