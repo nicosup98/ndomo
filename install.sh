@@ -266,13 +266,12 @@ const defaults = {
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "build",
   "skills": { "paths": [join(home, ".config", "opencode", "skills")] },
-  "agent": {}
 };
 let existing = {};
 if (existsSync(cfgPath)) {
   try { existing = JSON.parse(readFileSync(cfgPath, "utf8")); } catch {}
 }
-const merged = { ...existing, ...defaults };
+const merged = { ...defaults, ...existing };
 writeFileSync(cfgPath, JSON.stringify(merged, null, 2) + "\n");
 MERGESCRIPT
     bun run "$merge_tmp" || die 3 "Failed to merge opencode.json"
