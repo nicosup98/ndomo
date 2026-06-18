@@ -8,7 +8,8 @@
     "db:recover": "bun scripts/init_db.ts",
     "init:db": "bun scripts/init_db.ts",
     "typecheck": "tsc --noEmit",
-    "migrate:db": "bun scripts/migrate_db_path.ts"
+    "migrate:db": "bun scripts/migrate_db_path.ts",
+    "test": "bun test"
   },
   "dependencies": {
     "@opencode-ai/plugin": "^1.17.7"

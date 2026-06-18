@@ -49,10 +49,10 @@ export default (async () => {
         }
       }
 
-      // 2. Global fallback (~/.config/opencode/opencode-core-slim.json) — field: "agents"
+      // 2. Global fallback (~/.config/opencode/opencode-core-slim.json) — field: "agent"
       if (!existsSync(GLOBAL_CONFIG_PATH)) return;
       const global = readJson(GLOBAL_CONFIG_PATH);
-      const globalAgents = global?.agents as Record<string, Record<string, unknown>> | undefined;
+      const globalAgents = global?.agent as Record<string, Record<string, unknown>> | undefined;
       if (globalAgents) {
         applyAgents(cfg as Record<string, unknown>, globalAgents);
       }

@@ -8,7 +8,7 @@
   "properties": {
     "$schema": { "type": "string", "description": "JSON Schema dialect URL" },
     "$id": { "type": "string", "description": "Schema identifier URL" },
-    "agents": {
+    "agent": {
       "type": "object",
       "additionalProperties": {
         "type": "object",
