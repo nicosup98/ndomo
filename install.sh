@@ -329,6 +329,7 @@ do_uninstall() {
     "${TARGET_DIR}/agent/scout.md"
     "${TARGET_DIR}/agent/researcher.md"
     "${TARGET_DIR}/agent/tester.md"
+    "${TARGET_DIR}/agent/qagent.md"
     "${TARGET_DIR}/plugins/db_init.ts"
     "${TARGET_DIR}/plugins/config_loader.ts"
     "${TARGET_DIR}/schema/opencode-core-slim.schema.json"
