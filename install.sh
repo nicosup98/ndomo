@@ -78,6 +78,12 @@ precheck() {
     die 1 "bun is not installed. Install bun ≥1.3.14 from https://bun.sh and retry."
   fi
   success "bun $(bun --version) detected"
+  if ! command -v opencode &>/dev/null; then
+    warn "opencode CLI not found in PATH. Plugin install step will fail."
+    warn "Install opencode ≥1.17.x from https://opencode.ai and re-run, or skip plugin install."
+  else
+    success "opencode $(opencode --version) detected"
+  fi
 }
 
 # ── Backup existing file ────────────────────────────────────────────────
@@ -251,10 +257,14 @@ const home = process.env.HOME;
 const dir = join(home, ".config", "opencode");
 const cfgPath = join(dir, "opencode.json");
 mkdirSync(dir, { recursive: true });
+// Note: `plugin` array is intentionally NOT in defaults.
+// `opencode plugin <name> --global` (run later in install.sh) is the
+// single source of truth for plugin entries — it both installs the
+// npm module and updates this array. Setting it here would either be
+// overwritten or cause duplicates on re-install.
 const defaults = {
   "$schema": "https://opencode.ai/config.json",
   "default_agent": "build",
-  "plugin": ["@tarquinen/opencode-dcp", "opencode-mem"],
   "skills": { "paths": [join(home, ".config", "opencode", "skills")] },
   "agent": {}
 };
@@ -283,22 +293,40 @@ MERGESCRIPT
     fi
   fi
 
-  # ── 7. Install npm dependencies ─────────────────────────────────────
+  # ── 7a. Install bundle SDK dep via bun ───────────────────────────
+  # The bundle's own plugins (opencode/plugins/db_init.ts,
+  # config_loader.ts) import from @opencode-ai/plugin at runtime.
+  # opencode CLI's `plugin` command is for external plugins, not for
+  # SDK peer-deps, so we use bun add here. Idempotent: skips if
+  # already present in node_modules.
   local node_mod="${TARGET_DIR}/node_modules"
-  local deps=("@opencode-ai/plugin" "@tarquinen/opencode-dcp" "opencode-mem")
-  local missing=()
-  for dep in "${deps[@]}"; do
-    if [[ ! -d "${node_mod}/${dep}" ]]; then
-      missing+=("$dep")
-    fi
-  done
-  if [[ ${#missing[@]} -eq 0 ]]; then
-    log "Dependencies already installed, skipping bun add"
+  if [[ -d "${node_mod}/@opencode-ai/plugin" ]]; then
+    log "@opencode-ai/plugin already installed, skipping"
   else
-    local dep_str="${missing[*]}"
-    run bash -c "cd '${TARGET_DIR}' && bun add ${dep_str}"
+    run bash -c "cd '${TARGET_DIR}' && bun add @opencode-ai/plugin"
     if ! $DRY_RUN; then
-      success "Installed npm dependencies (${dep_str})"
+      success "Installed @opencode-ai/plugin (bundle SDK peer-dep)"
+    fi
+  fi
+
+  # ── 7b. Register external plugins via opencode CLI ───────────────
+  # `opencode plugin <module> --global` both installs the npm module
+  # (in opencode's own location) AND updates the `plugin:` array in
+  # ~/.config/opencode/opencode.json. We do NOT touch that array in
+  # the merge script — opencode CLI is the single source of truth.
+  if ! command -v opencode &>/dev/null; then
+    warn "Skipping plugin registration: opencode CLI not in PATH"
+    warn "After installing opencode ≥1.17.x, run manually:"
+    warn "  opencode plugin @tarquinen/opencode-dcp --global"
+    warn "  opencode plugin opencode-mem --global"
+  else
+    local plugins=("@tarquinen/opencode-dcp" "opencode-mem")
+    for plugin in "${plugins[@]}"; do
+      run opencode plugin "$plugin" --global --force
+      log "Registered plugin: ${plugin}"
+    done
+    if ! $DRY_RUN; then
+      success "Registered ${#plugins[@]} external plugin(s) via opencode CLI"
     fi
   fi
 
