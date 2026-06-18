@@ -60,7 +60,7 @@ Architect planifica, no implementa. No necesita skills stack-specific (esas las 
 
 **Cuándo cargar**:
 - Al diseñar un sistema nuevo → `software-architecture` siempre.
-- Al diseñar APIs públicas o contratos entre módulos → `software-architecture` + `api-design` (si está en bundle).
+- Al diseñar APIs públicas o contratos entre módulos → `software-architecture` + `api-design-principles` (REST/GraphQL).
 - Al diseñar auth/payment/secret handling → `software-architecture` + `security-review`.
 - Si el plan tiene un diagrama como deliverable → `mermaid-diagrams`.
 
