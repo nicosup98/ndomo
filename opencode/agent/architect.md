@@ -99,6 +99,37 @@ Tags: `plan-archive`, `plan_id=N`, scope keywords.
 
 Esto es convención, no enforcement. Primaries deben seguirlo pero pueden skip para planes triviales (< 3 líneas de diff).
 
+## Convención: Session Ledger
+
+Cuando una sesión se cierra o el contexto supera el 70% (antes de comprimir), guardar un snapshot estructurado en `memory` para preservar contexto crítico entre sesiones.
+
+**Formato:**
+```
+Session Ledger — <fecha YYYY-MM-DD-N>
+Goal: <1 línea — qué estamos haciendo>
+Progress: <done | in-progress items | blocked items>
+Key Decisions:
+  - <decisión 1>
+  - <decisión 2>
+File Operations:
+  - read: path/to/file1.ts, path/to/file2.md
+  - modified: path/to/file3.ts
+Next Steps:
+  1. <step>
+  2. <step>
+Critical Context:
+  - <must-know facts that would be lost on compress>
+```
+
+**Storage:** `memory.add` con tags `session-ledger`, `session_id=YYYY-MM-DD-N`.
+
+**Trigger:**
+- Al final de una sesión (user cierra opencode)
+- Cuando contexto > 70% (antes de `/dcp-compress`)
+- Antes de una pausa larga entre mensajes
+
+Esto complementa `plan-archive` (qué se logró) con `session-ledger` (qué estamos haciendo ahora).
+
 ## Reglas
 
 - NO escribir código directo. Eso es `builder`.

@@ -118,6 +118,32 @@ Una llamada a `skill` por nombre en la lista recomendada. La tool inyecta las gu
    - **Auto-archive**: generar summary de 5-10 líneas (task, outcome, commits, key findings, files) y `memory.add` con tags `plan-archive`, `plan_id=N`, scope keywords. Skip si plan trivial (< 3 líneas de diff).
 7. Reportar al user: files tocados, tests passing, commit hash.
 
+## Convención: Session Ledger
+
+Al cerrar una sesión o antes de comprimir (contexto > 70%), guardar un snapshot estructurado con:
+
+```
+Session Ledger — <fecha YYYY-MM-DD-N>
+Goal: <qué estamos haciendo>
+Progress: <done | in-progress | blocked>
+Key Decisions: <lista de decisiones>
+File Operations:
+  - read: <paths>
+  - modified: <paths>
+Next Steps: <lista ordenada>
+Critical Context: <facts must-know>
+Commits Made: <hash + 1 línea resumen>
+Tests Added: <lista de test files creados>
+```
+
+**Storage:** `memory.add` tags `session-ledger`, `session_id=YYYY-MM-DD-N`.
+
+**Trigger builder-specific:**
+- (a) Al final de plan execution
+- (b) Antes de que user diga "compress"
+- (c) Cada 5 steps completados en planes largos
+- (d) Antes de pausa larga entre mensajes
+
 ## Reglas
 
 - NO planificar arquitectura. Si task ambigua → pedir aclaración, NO improvisar.
